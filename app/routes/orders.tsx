@@ -1,10 +1,14 @@
 import { Link, useNavigate } from "react-router";
 import { prepareStatements, createSQLLog } from "~/lib/utils";
 import { Paginate } from "~/components";
+import { Modal } from "~/components/Modal";
+import { DetailView } from "~/components/DetailView";
 
 import type { Route } from "./+types/orders";
 import { useStatsDispatch } from "~/components/StatsContext";
 import { useEffect } from "react";
+import { requireAuth } from "~/lib/auth-guard";
+import { useModal } from "~/hooks/useModal";
 
 export interface Order {
   Id: string;
@@ -18,6 +22,8 @@ export interface Order {
 }
 
 export async function loader({ context, request }: Route.LoaderArgs) {
+  await requireAuth(request);
+  
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { searchParams } = new URL(request.url);
   const count = true;
@@ -67,6 +73,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
 export default function Orders({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
+  const { isOpen, selectedItem, openModal, closeModal } = useModal();
   console.log({ loaderData });
   const { orders, page, pages, stats } = loaderData;
   const dispatch = useStatsDispatch();
@@ -117,9 +124,12 @@ export default function Orders({ loaderData }: Route.ComponentProps) {
                   return (
                     <tr key={index}>
                       <td data-label="Id">
-                        <Link className="link" to={`/order/${order.Id}`}>
+                        <button 
+                          className="link cursor-pointer text-blue-600 hover:text-blue-800"
+                          onClick={() => openModal(order)}
+                        >
                           {order.Id}
-                        </Link>
+                        </button>
                       </td>
                       <td data-label="Price">{`$${parseFloat(
                         order.TotalProductsPrice
@@ -143,6 +153,20 @@ export default function Orders({ loaderData }: Route.ComponentProps) {
           <h2>Loading orders...</h2>
         </div>
       )}
+
+      <Modal
+        isOpen={isOpen}
+        onClose={closeModal}
+        title={selectedItem ? `Order #${selectedItem.Id} Details` : "Order Details"}
+        size="lg"
+      >
+        {selectedItem && (
+          <DetailView
+            data={selectedItem}
+            excludeFields={[]}
+          />
+        )}
+      </Modal>
     </>
   );
 }

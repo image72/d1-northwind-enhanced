@@ -1,12 +1,17 @@
 import { Link, useNavigate } from "react-router";
 import { prepareStatements, createSQLLog } from "~/lib/utils";
 import { Paginate } from "~/components";
+import { Modal } from "~/components/Modal";
+import { DetailView } from "~/components/DetailView";
 
 import type { Route } from "./+types/products";
 import { useStatsDispatch } from "~/components/StatsContext";
 import { useEffect } from "react";
+import { requireAuth } from "~/lib/auth-guard";
+import { useModal } from "~/hooks/useModal";
 
 export async function loader({ context, request }: Route.LoaderArgs) {
+  await requireAuth(request);
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { searchParams } = new URL(request.url);
   const count = true;
@@ -57,6 +62,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 export default function Products({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const { products, page, pages, stats } = loaderData;
+  const { isOpen, selectedItem, openModal, closeModal } = useModal();
   const dispatch = useStatsDispatch();
 
   useEffect(() => {
@@ -102,9 +108,12 @@ export default function Products({ loaderData }: Route.ComponentProps) {
                   return (
                     <tr key={index}>
                       <td data-label="Product">
-                        <Link className="link" to={`/product/${product.Id}`}>
+                        <button 
+                          className="link cursor-pointer text-blue-600 hover:text-blue-800"
+                          onClick={() => openModal(product)}
+                        >
                           {product.ProductName}
-                        </Link>
+                        </button>
                       </td>
                       <td data-label="Qpu">{product.QuantityPerUnit}</td>
                       <td data-label="Price">${product.UnitPrice}</td>
@@ -123,6 +132,20 @@ export default function Products({ loaderData }: Route.ComponentProps) {
           <h2>Loading products...</h2>
         </div>
       )}
+
+      <Modal
+        isOpen={isOpen}
+        onClose={closeModal}
+        title={selectedItem ? `${selectedItem.ProductName} Details` : "Product Details"}
+        size="lg"
+      >
+        {selectedItem && (
+          <DetailView
+            data={selectedItem}
+            excludeFields={[]}
+          />
+        )}
+      </Modal>
     </>
   );
 }

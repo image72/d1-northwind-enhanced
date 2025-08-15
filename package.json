@@ -12,9 +12,11 @@
     "typecheck": "npm run cf-typegen && react-router typegen && tsc -b",
     "local:init": "wrangler d1 execute northwind --file=./db/schema.sql --local",
     "local:load": "wrangler d1 execute northwind --file=./db/data.sql --local",
+    "local:users": "wrangler d1 execute northwind --file=./db/users.sql --local",
     "remote:new": "wrangler d1 create northwind",
     "remote:init": "wrangler d1 execute northwind --remote --file=./db/schema.sql",
-    "remote:load": "wrangler d1 execute northwind --remote --file=./db/data-big.sql"
+    "remote:load": "wrangler d1 execute northwind --remote --file=./db/data-big.sql",
+    "remote:users": "wrangler d1 execute northwind --remote --file=./db/users.sql"
   },
   "dependencies": {
     "isbot": "^5.1.17",

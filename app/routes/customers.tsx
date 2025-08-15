@@ -1,8 +1,12 @@
 import { Link, useNavigate } from "react-router";
 import { prepareStatements, createSQLLog } from "~/lib/utils";
 import { Paginate } from "~/components";
+import { Modal } from "~/components/Modal";
+import { DetailView } from "~/components/DetailView";
 
 import type { Route } from "./+types/customers";
+import { requireAuth } from "~/lib/auth-guard";
+import { useModal } from "~/hooks/useModal";
 
 interface Customer {
   Id: string;
@@ -16,6 +20,8 @@ interface Customer {
 }
 
 export async function loader({ context, request }: Route.LoaderArgs) {
+  await requireAuth(request);
+  
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { searchParams } = new URL(request.url);
   const count = true;
@@ -62,6 +68,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
 export default function Customers({ loaderData }: Route.ComponentProps) {
   const { customers, page, pages } = loaderData;
+  const { isOpen, selectedItem, openModal, closeModal } = useModal();
 
   const navigate = useNavigate();
   const setPage = (page: number) => {
@@ -115,9 +122,12 @@ export default function Customers({ loaderData }: Route.ComponentProps) {
                         </div>
                       </td>
                       <td data-label="Company">
-                        <Link className="link" to={`/customer/${customer.Id}`}>
+                        <button 
+                          className="link cursor-pointer text-blue-600 hover:text-blue-800"
+                          onClick={() => openModal(customer)}
+                        >
                           {customer.CompanyName}
-                        </Link>
+                        </button>
                       </td>
                       <td data-label="Contact">{customer.ContactName}</td>
                       <td data-label="Title">{customer.ContactTitle}</td>
@@ -138,6 +148,20 @@ export default function Customers({ loaderData }: Route.ComponentProps) {
           <h2>No results</h2>
         </div>
       )}
+
+      <Modal
+        isOpen={isOpen}
+        onClose={closeModal}
+        title={selectedItem ? `${selectedItem.CompanyName} Details` : "Customer Details"}
+        size="lg"
+      >
+        {selectedItem && (
+          <DetailView
+            data={selectedItem}
+            excludeFields={[]}
+          />
+        )}
+      </Modal>
     </>
   );
 }

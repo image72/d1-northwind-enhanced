@@ -5,6 +5,7 @@ import { Paginate } from "~/components";
 import type { Route } from "./+types/search";
 import { useStatsDispatch } from "~/components/StatsContext";
 import { useEffect, useState } from "react";
+import { requireAuth } from "~/lib/auth-guard";
 
 interface Order {
   Id: string;
@@ -18,6 +19,8 @@ interface Order {
 }
 
 export async function loader({ context, request }: Route.LoaderArgs) {
+  await requireAuth(request);
+  
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { searchParams } = new URL(request.url);
   const count = true;

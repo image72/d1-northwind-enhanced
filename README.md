@@ -100,3 +100,19 @@ Deploy to production when you're done.
 ```
 npm run deploy
 ```
+
+## SQL test
+```shell
+# Reset and reload data
+npm run local:init && npm run local:load
+
+# Test any table
+wrangler d1 execute northwind --local --command="SELECT COUNT(*) as total FROM Supplier"
+
+# Interactive SQL shell
+wrangler d1 execute northwind --local --file=<(echo "SELECT name FROM sqlite_master WHERE type='table';")
+
+# Check all tables
+wrangler d1 execute northwind --local --command="SELECT name FROM sqlite_master WHERE type='table'"
+
+```

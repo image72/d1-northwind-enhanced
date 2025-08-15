@@ -1,8 +1,11 @@
 import type { SQLRequestEvent } from "~/lib/utils";
 import type { Route } from "./+types/dash";
 import { useStats } from "~/components/StatsContext";
+import { requireAuth } from "~/lib/auth-guard";
 
-export function loader({ context }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs) {
+  await requireAuth(request);
+  
   return {
     cf: context.cloudflare.cf,
   };

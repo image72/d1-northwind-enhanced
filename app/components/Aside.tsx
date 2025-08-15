@@ -1,12 +1,20 @@
 import { NavLink } from "react-router-dom";
+import { useCurrentUser } from "./UserContext";
 
 const Aside = () => {
+  const { currentUser } = useCurrentUser();
+  
   return (
     <>
       <aside className="aside is-placed-left is-expanded">
         <div className="aside-tools">
           <div>
             <b className="font-black">Northwind</b> Traders
+            {currentUser && (
+              <div className="text-sm text-gray-600 mt-1">
+                Welcome, {currentUser.name}
+              </div>
+            )}
           </div>
         </div>
         <div className="menu is-menu-main">
@@ -88,6 +96,41 @@ const Aside = () => {
                 <span className="menu-item-label">Search</span>
               </NavLink>
             </li>
+          </ul>
+          <p className="menu-label">Account</p>
+          <ul className="menu-list">
+            {!currentUser ? (
+              <>
+                <li>
+                  <NavLink
+                    to="/login"
+                    className={({ isActive }) => (isActive ? "active" : "")}
+                  >
+                    <span className="icon material-icons">login</span>
+                    <span className="menu-item-label">Login</span>
+                  </NavLink>
+                </li>
+                <li>
+                  <NavLink
+                    to="/register"
+                    className={({ isActive }) => (isActive ? "active" : "")}
+                  >
+                    <span className="icon material-icons">person_add</span>
+                    <span className="menu-item-label">Register</span>
+                  </NavLink>
+                </li>
+              </>
+            ) : (
+              <li>
+                <NavLink
+                  to="/logout"
+                  className={({ isActive }) => (isActive ? "active" : "")}
+                >
+                  <span className="icon material-icons">logout</span>
+                  <span className="menu-item-label">Logout</span>
+                </NavLink>
+              </li>
+            )}
           </ul>
         </div>
       </aside>

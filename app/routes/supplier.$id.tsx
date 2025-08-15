@@ -5,8 +5,10 @@ import { createSQLLog } from "~/lib/utils";
 import { prepareStatements } from "~/lib/utils";
 import { useStatsDispatch } from "~/components/StatsContext";
 import { AddTableField } from "~/components";
+import { requireAuth } from "~/lib/auth-guard";
 
-export async function loader({ context, params }: Route.LoaderArgs) {
+export async function loader({ context, params, request }: Route.LoaderArgs) {
+  await requireAuth(request);
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { id } = params;
 

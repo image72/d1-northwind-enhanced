@@ -1,0 +1,9 @@
+{
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "northwind",
+        "database_id": "390d21e1-9e62-4777-9122-4a3968183f6d"
+      }
+    ]
+  }

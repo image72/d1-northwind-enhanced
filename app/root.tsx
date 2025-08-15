@@ -12,10 +12,21 @@ import {
   StatsDispatchContext,
   initialStats,
 } from "~/components/StatsContext";
+import { UserContext } from "~/components/UserContext";
 
 import type { Route } from "./+types/root";
 import "./app.css";
 import { Aside, Nav } from "~/components";
+import { getCurrentUser } from "~/lib/auth-guard";
+
+import { databaseMiddleware } from "~/lib/database-middleware";
+
+export const middleware = [databaseMiddleware];
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const currentUser = await getCurrentUser(request, context.cloudflare.env.DB);
+  return { currentUser };
+}
 
 export const links: Route.LinksFunction = () => [
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -55,9 +66,11 @@ const statsReducer = (state: any, action: any) => {
   return state;
 };
 
-export function Layout({ children }: { children: React.ReactNode }) {
-  const [stats, dispatch] = useReducer(statsReducer, initialStats);
 
+
+export default function App({ loaderData }: Route.ComponentProps) {
+  const [stats, dispatch] = useReducer(statsReducer, initialStats);
+  
   return (
     <html lang="en">
       <head>
@@ -107,22 +120,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
-        <StatsContext.Provider value={stats}>
-          <StatsDispatchContext.Provider value={dispatch}>
-            <Nav />
-            <Aside />
-            <section className="section main-section">{children}</section>
-            <ScrollRestoration />
-            <Scripts />
-          </StatsDispatchContext.Provider>
-        </StatsContext.Provider>
+        <UserContext.Provider value={{ currentUser: loaderData.currentUser }}>
+          <StatsContext.Provider value={stats}>
+            <StatsDispatchContext.Provider value={dispatch}>
+              <Nav />
+              <Aside />
+              <section className="section main-section">
+                <Outlet />
+              </section>
+              <ScrollRestoration />
+              <Scripts />
+            </StatsDispatchContext.Provider>
+          </StatsContext.Provider>
+        </UserContext.Provider>
       </body>
     </html>
   );
-}
-
-export default function App() {
-  return <Outlet />;
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
