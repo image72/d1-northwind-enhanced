@@ -1,9 +1,8 @@
-import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import type { Route } from "./+types/customer.$id";
 import { createSQLLog } from "~/lib/utils";
 import { prepareStatements } from "~/lib/utils";
-import { useStatsDispatch } from "~/components/StatsContext";
+import { useStatsFromLoader } from "~/components/StatsContext";
 import { AddTableField } from "~/components";
 import { requireAuth } from "~/lib/auth-guard";
 
@@ -44,11 +43,8 @@ export default function Customer({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
 
   const { customer, stats } = loaderData;
-
-  const dispatch = useStatsDispatch();
-  useEffect(() => {
-    dispatch && stats && dispatch(stats);
-  }, [dispatch, stats]);
+  
+  useStatsFromLoader(stats);
 
   return (
     <>

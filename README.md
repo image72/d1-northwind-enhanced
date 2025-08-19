@@ -1,6 +1,8 @@
-# D1 Northwind Demo
+# D1 Northwind Enhanced Demo
 
-This repo has the code for https://northwind.d1sql.com/
+Enhanced version of the Northwind Traders demo with modal system, self-hosting support, and authentication.
+
+**Original Demo**: https://northwind.d1sql.com/
 
 ## What we use
 
@@ -101,18 +103,49 @@ Deploy to production when you're done.
 npm run deploy
 ```
 
+## D1 Session Management
+
+This project uses `withSession("first-unconstrained")` for optimal read performance:
+
+```typescript
+const session = context.cloudflare.env.DB.withSession("first-unconstrained");
+```
+
+**Why "first-unconstrained"?**
+- ✅ First query can use any replica (faster)
+- ✅ Subsequent queries maintain consistency
+- ✅ Perfect for read-heavy apps like Northwind
+
+**Alternative**: Use `"first-primary"` for write operations that need immediate consistency.
+
+## Enhanced Features
+
+- **Modal System**: In-page detail views instead of navigation
+- **Self-Hosting**: Deploy to Node.js with database middleware
+- **Authentication**: User login/register system
+- **Documentation**: Complete guides in `/docs` folder
+
+## Self-Hosting
+
+```bash
+# Generate self-hosting setup
+node scripts/migrate-to-selfhost.js
+
+# See complete guide
+docs/SELF_HOST_DEPLOYMENT.md
+```
+
 ## SQL test
 ```shell
 # Reset and reload data
-npm run local:init && npm run local:load
+npm run local:init && npm run local:load && npm run local:users
 
 # Test any table
 wrangler d1 execute northwind --local --command="SELECT COUNT(*) as total FROM Supplier"
 
-# Interactive SQL shell
-wrangler d1 execute northwind --local --file=<(echo "SELECT name FROM sqlite_master WHERE type='table';")
+# Test authentication
+wrangler d1 execute northwind --local --command="SELECT * FROM User LIMIT 5"
 
 # Check all tables
 wrangler d1 execute northwind --local --command="SELECT name FROM sqlite_master WHERE type='table'"
-
 ```

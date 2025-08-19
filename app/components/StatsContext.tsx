@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
 
 import type { SQLRequestEvent } from "~/lib/utils";
 
@@ -27,4 +27,15 @@ export function useStats() {
 
 export function useStatsDispatch() {
   return useContext(StatsDispatchContext);
+}
+
+// Clean hook that automatically dispatches stats from loader data
+export function useStatsFromLoader(stats?: any) {
+  const dispatch = useStatsDispatch();
+  
+  useEffect(() => {
+    if (dispatch && stats) {
+      dispatch(stats);
+    }
+  }, [dispatch, stats]);
 }

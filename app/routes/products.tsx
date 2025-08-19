@@ -5,8 +5,7 @@ import { Modal } from "~/components/Modal";
 import { DetailView } from "~/components/DetailView";
 
 import type { Route } from "./+types/products";
-import { useStatsDispatch } from "~/components/StatsContext";
-import { useEffect } from "react";
+import { useStatsFromLoader } from "~/components/StatsContext";
 import { requireAuth } from "~/lib/auth-guard";
 import { useModal } from "~/hooks/useModal";
 
@@ -63,11 +62,9 @@ export default function Products({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const { products, page, pages, stats } = loaderData;
   const { isOpen, selectedItem, openModal, closeModal } = useModal();
-  const dispatch = useStatsDispatch();
-
-  useEffect(() => {
-    dispatch && stats && dispatch(stats);
-  }, [dispatch, stats]);
+  
+  // Clean stats handling
+  useStatsFromLoader(stats);
 
   const setPage = (page: number) => {
     navigate(`/products?page=${page}`);

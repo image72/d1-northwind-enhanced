@@ -152,7 +152,7 @@ export function Modal({
   return (
     <div
       ref={modalRef}
-      className={`fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 p-4`}
+      className={`fixed inset-0 flex items-center justify-center bg-black/50 p-4`}
       style={{ zIndex: zIndex }}
       onClick={handleBackdropClick}
       data-modal-id={modalId}
