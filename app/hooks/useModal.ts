@@ -1,11 +1,11 @@
 import { useState } from "react";
 
-export function useModal() {
+export function useModal<T = any>() {
   const [isOpen, setIsOpen] = useState(false);
-  const [selectedItem, setSelectedItem] = useState<any>(null);
+  const [selectedItem, setSelectedItem] = useState<T | null>(null);
 
-  const openModal = (item?: any) => {
-    setSelectedItem(item);
+  const openModal = (item?: T) => {
+    setSelectedItem(item || null);
     setIsOpen(true);
   };
 

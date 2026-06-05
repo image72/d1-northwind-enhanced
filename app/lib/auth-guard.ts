@@ -1,5 +1,6 @@
 import { redirect } from "react-router";
 import { getSessionFromRequest } from "./session";
+import { SQL_QUERIES } from "./queries";
 
 export async function requireAuth(request: Request, redirectTo?: string) {
   const session = getSessionFromRequest(request);
@@ -33,7 +34,7 @@ export async function getCurrentUser(request: Request, db: any) {
   
   try {
     const user = await db.prepare(
-      "SELECT id, name, email FROM User WHERE id = ?"
+      SQL_QUERIES.USER.FIND_BY_ID
     ).bind(session.userId).first();
     
     return user;
