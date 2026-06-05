@@ -1,24 +1,26 @@
 import { useNavigate } from "react-router";
 import type { Route } from "./+types/customer.$id";
-import { createSQLLog } from "~/lib/utils";
-import { prepareStatements } from "~/lib/utils";
+import type { CustomerDetailLoaderData } from "~/types/loader-data";
+import { createSQLLog, prepareQueriesFromConfig } from "~/lib/utils";
+import { SQL_QUERIES } from "~/lib/queries";
 import { useStatsFromLoader } from "~/components/StatsContext";
 import { AddTableField } from "~/components";
 import { requireAuth } from "~/lib/auth-guard";
 
-export async function loader({ context, params, request }: Route.LoaderArgs) {
+export async function loader({
+  context,
+  params,
+  request,
+}: Route.LoaderArgs): Promise<CustomerDetailLoaderData> {
   await requireAuth(request);
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { id } = params;
 
-  const [stmts, sql] = prepareStatements(
-    session,
-    false,
-    [
-      "SELECT Id, CompanyName, ContactName, ContactTitle, Address, City, Region, PostalCode, Country, Phone, Fax FROM Customer WHERE Id = ?1",
-    ],
-    [[id]]
-  );
+  // Using centralized SQL queries
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [SQL_QUERIES.CUSTOMER.FIND_BY_ID],
+    params: [[id]],
+  });
   try {
     const startTime = Date.now();
     const customer: any = await (stmts[0] as D1PreparedStatement).all();
@@ -39,11 +41,13 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   }
 }
 
-export default function Customer({ loaderData }: Route.ComponentProps) {
+export default function Customer({
+  loaderData,
+}: Route.ComponentProps & { loaderData: CustomerDetailLoaderData }) {
   const navigate = useNavigate();
 
   const { customer, stats } = loaderData;
-  
+
   useStatsFromLoader(stats);
 
   return (

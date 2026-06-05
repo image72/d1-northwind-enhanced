@@ -1,9 +1,8 @@
-import { useEffect } from "react";
 import { useNavigate } from "react-router";
 
-import { createSQLLog } from "~/lib/utils";
-import { prepareStatements } from "~/lib/utils";
-import { useStatsDispatch } from "~/components/StatsContext";
+import { createSQLLog, prepareQueriesFromConfig } from "~/lib/utils";
+import { SQL_QUERIES } from "~/lib/queries";
+import { useStatsFromLoader } from "~/components/StatsContext";
 import { AddTableField } from "~/components";
 import { requireAuth } from "~/lib/auth-guard";
 
@@ -13,14 +12,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   await requireAuth(request);
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { id } = params;
-  const [stmts, sql] = prepareStatements(
-    session,
-    false,
-    [
-      "SELECT Report.Id AS ReportId, Report.FirstName AS ReportFirstName, Report.LastName AS ReportLastName, Employee.Id, Employee.LastName, Employee.FirstName, Employee.Title, Employee.TitleOfCourtesy, Employee.BirthDate, Employee.HireDate, Employee.Address, Employee.City, Employee.Region, Employee.PostalCode, Employee.Country, Employee.HomePhone, Employee.Extension, Employee.Photo, Employee.Notes, Employee.ReportsTo, Employee.PhotoPath FROM Employee LEFT JOIN Employee AS Report ON Report.Id = Employee.ReportsTo WHERE Employee.Id = ?1",
-    ],
-    [[id]]
-  );
+  // Using centralized SQL queries
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [SQL_QUERIES.EMPLOYEE.FIND_BY_ID],
+    params: [[id]],
+  });
   try {
     const startTime = Date.now();
     const employee: any = await (stmts[0] as D1PreparedStatement).all();
@@ -45,10 +41,9 @@ export default function Employee({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
 
   const { employee, stats } = loaderData;
-  const dispatch = useStatsDispatch();
-  useEffect(() => {
-    dispatch && stats && dispatch(stats);
-  }, [dispatch, stats]);
+  
+  // Clean stats handling
+  useStatsFromLoader(stats);
 
   return (
     <>
