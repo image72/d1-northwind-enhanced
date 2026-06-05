@@ -1,11 +1,14 @@
-import { Link, useNavigate, useSearchParams } from "react-router";
-import { prepareStatements, createSQLLog } from "~/lib/utils";
+import { useNavigate, useSearchParams } from "react-router";
+import { prepareQueriesFromConfig, createSQLLog } from "~/lib/utils";
+import { SQL_QUERIES, QueryBuilder } from "~/lib/queries";
 import { Paginate } from "~/components";
 
 import type { Route } from "./+types/search";
-import { useStatsDispatch } from "~/components/StatsContext";
-import { useEffect, useState } from "react";
+import type { SearchLoaderData, Product, Customer } from "../../types/loader-data";
+import { useStatsFromLoader } from "~/components/StatsContext";
+import { useState } from "react";
 import { requireAuth } from "~/lib/auth-guard";
+import { Link } from "react-router";
 
 interface Order {
   Id: string;
@@ -18,7 +21,7 @@ interface Order {
   ShipCountry: string;
 }
 
-export async function loader({ context, request }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs): Promise<SearchLoaderData> {
   await requireAuth(request);
   
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
@@ -28,16 +31,33 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const q = searchParams.get("q");
   const table = searchParams.get("table");
   const itemsPerPage = 20;
-  const [stmts, sql] = prepareStatements(
-    session,
-    false,
-    [
-      table == "products"
-        ? "SELECT Id, ProductName, SupplierId, CategoryId, QuantityPerUnit, UnitPrice, UnitsInStock, UnitsOnOrder, ReorderLevel, Discontinued FROM Product WHERE ProductName LIKE ?2 LIMIT ?1"
-        : "SELECT Id, CompanyName, ContactName, ContactTitle, Address, City, Region, PostalCode, Country, Phone, Fax FROM Customer WHERE CompanyName LIKE ?2 OR ContactName LIKE ?2 OR ContactTitle LIKE ?2 OR Address LIKE ?2 LIMIT ?1",
-    ],
-    [[itemsPerPage, `%${q}%`]]
-  );
+  // Using centralized search queries
+  const searchQuery = table === "products" 
+    ? SQL_QUERIES.SEARCH.PRODUCTS 
+    : SQL_QUERIES.SEARCH.CUSTOMERS;
+    
+  // Check if q is not null before using it
+  if (!q) {
+    return {
+      results: [],
+      stats: {
+        queries: 0,
+        results: 0,
+        overallTimeMs: 0,
+        log: [],
+      },
+      query: q,
+    } as SearchLoaderData;
+  }
+    
+  const searchConfig = table === "products"
+    ? QueryBuilder.search(searchQuery, q, itemsPerPage)
+    : QueryBuilder.multiSearch(searchQuery, q, 2, itemsPerPage);
+  
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [searchConfig.query],
+    params: [searchConfig.params],
+  });
 
   try {
     const startTime = Date.now();
@@ -45,19 +65,19 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     const overallTimeMs = Date.now() - startTime;
 
     return {
-      items: itemsPerPage,
       stats: {
         queries: 1,
         results: search.results ? search.results.length : 0,
         select_fts: 0,
         select_where: 1,
         overallTimeMs: overallTimeMs,
-        log: createSQLLog(sql, [search], overallTimeMs),
+        log: [createSQLLog(sql, [search], overallTimeMs)],
       },
-      results: search.results,
+      results: (search.results as (Product | Customer)[]) || [],
+      query: q,
     };
   } catch (e: any) {
-    return { error: 404, msg: e.toString() };
+    return { error: 404, msg: e.toString() } as unknown as SearchLoaderData;
   }
 }
 
@@ -68,12 +88,15 @@ export default function Search({ loaderData }: Route.ComponentProps) {
   const [table, setTable] = useState("products");
   const navigate = useNavigate();
 
+  // Handle the case where loaderData might be undefined
+  if (!loaderData) {
+    return <div>Loading...</div>;
+  }
+  
   const { results, stats } = loaderData;
-  const dispatch = useStatsDispatch();
-
-  useEffect(() => {
-    dispatch && stats && dispatch(stats);
-  }, [dispatch, stats]);
+  
+  // Clean stats handling
+  useStatsFromLoader(stats);
 
   const handleKeyDown = (event: any) => {
     if (event.key === "Enter") {

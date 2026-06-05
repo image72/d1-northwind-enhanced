@@ -1,29 +1,43 @@
-import { Link, useNavigate } from "react-router";
-import { prepareStatements, createSQLLog } from "~/lib/utils";
+import { useNavigate } from "react-router";
+import { prepareQueriesFromConfig, createSQLLog } from "~/lib/utils";
+import { SQL_QUERIES, QueryBuilder } from "~/lib/queries";
 import { Paginate } from "~/components";
 import { Modal } from "~/components/Modal";
 import { DetailView } from "~/components/DetailView";
 
 import type { Route } from "./+types/products";
+import type { Product, StatsData } from "../../types/loader-data";
 import { useStatsFromLoader } from "~/components/StatsContext";
 import { requireAuth } from "~/lib/auth-guard";
 import { useModal } from "~/hooks/useModal";
 
-export async function loader({ context, request }: Route.LoaderArgs) {
+// Define the loader data type directly in the component
+interface ProductsLoaderData {
+  products: Product[];
+  page: number;
+  pages: number;
+  items: number;
+  total: number;
+  stats: StatsData;
+  error?: number;
+  msg?: string;
+}
+
+export async function loader({ context, request }: Route.LoaderArgs): Promise<ProductsLoaderData> {
   await requireAuth(request);
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { searchParams } = new URL(request.url);
   const count = true;
   const page = parseInt(searchParams.get("page") as string) || 1;
   const itemsPerPage = 20;
-  const [stmts, sql] = prepareStatements(
-    session,
-    count ? "Product" : false,
-    [
-      "SELECT Id, ProductName, SupplierId, CategoryId, QuantityPerUnit, UnitPrice, UnitsInStock, UnitsOnOrder, ReorderLevel, Discontinued FROM Product LIMIT ?1 OFFSET ?2",
-    ],
-    [[itemsPerPage, (page - 1) * itemsPerPage]]
-  );
+  // Using centralized SQL queries
+  const paginationConfig = QueryBuilder.paginate(SQL_QUERIES.PRODUCT.LIST, page, itemsPerPage);
+
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [paginationConfig.query],
+    params: [paginationConfig.params],
+    countTable: count ? "Product" : undefined,
+  });
 
   try {
     const startTime = Date.now();
@@ -35,8 +49,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     const first = response[0];
     const total = count && first.results ? (first.results[0] as any).total : 0;
 
-    const products: any = count
-      ? response.slice(1)[0].results
+    // Fix: Ensure we have the correct response structure
+    const products: any = count && response.length > 1
+      ? response[1].results
       : response[0].results;
 
     return {
@@ -49,20 +64,30 @@ export async function loader({ context, request }: Route.LoaderArgs) {
         results: products.length + (count ? 1 : 0),
         select: stmts.length,
         overallTimeMs: overallTimeMs,
-        log: createSQLLog(sql, response, overallTimeMs),
+        log: [createSQLLog(sql, response, overallTimeMs)],
       },
       products: products,
     };
   } catch (e: any) {
-    return { error: 404, msg: e.toString() };
+    return { error: 404, msg: e.toString() } as unknown as ProductsLoaderData;
   }
 }
 
-export default function Products({ loaderData }: Route.ComponentProps) {
+export default function Products({ loaderData }: { loaderData?: ProductsLoaderData }) {
   const navigate = useNavigate();
+  
+  // Handle the case where loaderData might be undefined or have an error
+  if (!loaderData || 'error' in loaderData) {
+    return (
+      <div className="card-content">
+        <h2>Loading products...</h2>
+      </div>
+    );
+  }
+
   const { products, page, pages, stats } = loaderData;
   const { isOpen, selectedItem, openModal, closeModal } = useModal();
-  
+
   // Clean stats handling
   useStatsFromLoader(stats);
 
@@ -72,7 +97,7 @@ export default function Products({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
-      {products.length ? (
+      {products && products.length ? (
         <div className="card has-table">
           <header className="card-header">
             <p className="card-header-title">Products</p>
@@ -101,11 +126,11 @@ export default function Products({ loaderData }: Route.ComponentProps) {
                 </tr>
               </thead>
               <tbody>
-                {products.map((product: any, index: number) => {
+                {products.map((product: Product, index: number) => {
                   return (
                     <tr key={index}>
                       <td data-label="Product">
-                        <button 
+                        <button
                           className="link cursor-pointer text-blue-600 hover:text-blue-800"
                           onClick={() => openModal(product)}
                         >

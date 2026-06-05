@@ -1,12 +1,13 @@
-import { Link, useNavigate } from "react-router";
-import { prepareStatements, createSQLLog } from "~/lib/utils";
+import { useNavigate } from "react-router";
+import { prepareQueriesFromConfig, createSQLLog } from "~/lib/utils";
+import { SQL_QUERIES, QueryBuilder } from "~/lib/queries";
 import { Paginate } from "~/components";
 import { Modal } from "~/components/Modal";
 import { DetailView } from "~/components/DetailView";
 
 import type { Route } from "./+types/orders";
-import { useStatsDispatch } from "~/components/StatsContext";
-import { useEffect } from "react";
+import type { OrdersLoaderData } from "~/types/loader-data";
+import { useStatsFromLoader } from "~/components/StatsContext";
 import { requireAuth } from "~/lib/auth-guard";
 import { useModal } from "~/hooks/useModal";
 
@@ -21,7 +22,7 @@ export interface Order {
   ShipCountry: string;
 }
 
-export async function loader({ context, request }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs): Promise<OrdersLoaderData> {
   await requireAuth(request);
   
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
@@ -29,14 +30,14 @@ export async function loader({ context, request }: Route.LoaderArgs) {
   const count = true;
   const page = parseInt(searchParams.get("page") as string) || 1;
   const itemsPerPage = 20;
-  const [stmts, sql] = prepareStatements(
-    session,
-    count ? '"Order"' : false,
-    [
-      'SELECT SUM(OrderDetail.UnitPrice * OrderDetail.Discount * OrderDetail.Quantity) AS TotalProductsDiscount, SUM(OrderDetail.UnitPrice * OrderDetail.Quantity) AS TotalProductsPrice, SUM(OrderDetail.Quantity) AS TotalProductsItems, COUNT(OrderDetail.OrderId) AS TotalProducts, "Order".Id, CustomerId, EmployeeId, OrderDate, RequiredDate, ShippedDate, ShipVia, Freight, ShipName, ShipAddress, ShipCity, ShipRegion, ShipPostalCode, ShipCountry, ProductId FROM "Order", OrderDetail WHERE OrderDetail.OrderId = "Order".Id GROUP BY "Order".Id LIMIT ?1 OFFSET ?2',
-    ],
-    [[itemsPerPage, (page - 1) * itemsPerPage]]
-  );
+  // Using centralized SQL queries
+  const paginationConfig = QueryBuilder.paginate(SQL_QUERIES.ORDER.LIST, page, itemsPerPage);
+  
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [paginationConfig.query],
+    params: [paginationConfig.params],
+    countTable: count ? '"Order"' : undefined,
+  });
 
   try {
     const startTime = Date.now();
@@ -48,8 +49,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     const first = response[0];
     const total = count && first.results ? (first.results[0] as any).total : 0;
 
-    const orders: any = count
-      ? response.slice(1)[0].results
+    // Fix: Ensure we have the correct response structure
+    const orders: any = count && response.length > 1
+      ? response[1].results
       : response[0].results;
 
     return {
@@ -76,11 +78,9 @@ export default function Orders({ loaderData }: Route.ComponentProps) {
   const { isOpen, selectedItem, openModal, closeModal } = useModal();
   console.log({ loaderData });
   const { orders, page, pages, stats } = loaderData;
-  const dispatch = useStatsDispatch();
-
-  useEffect(() => {
-    dispatch && stats && dispatch(stats);
-  }, [dispatch, stats]);
+  
+  // Clean stats handling
+  useStatsFromLoader(stats);
 
   const setPage = (page: number) => {
     navigate(`/orders?page=${page}`);
@@ -88,7 +88,7 @@ export default function Orders({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
-      {orders.length ? (
+      {orders && orders.length ? (
         <div className="card has-table">
           <header className="card-header">
             <p className="card-header-title">Orders</p>
