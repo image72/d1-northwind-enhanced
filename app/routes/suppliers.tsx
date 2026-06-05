@@ -1,29 +1,31 @@
-import { Link, useNavigate } from "react-router";
-import { prepareStatements, createSQLLog } from "~/lib/utils";
+import { useNavigate } from "react-router";
+import { prepareQueriesFromConfig, createSQLLog } from "~/lib/utils";
+import { SQL_QUERIES, QueryBuilder } from "~/lib/queries";
 import { Paginate } from "~/components";
 import { Modal } from "~/components/Modal";
 import { DetailView } from "~/components/DetailView";
 
 import type { Route } from "./+types/suppliers";
+import type { SuppliersLoaderData } from "~/types/loader-data";
 import { useStatsFromLoader } from "~/components/StatsContext";
 import { requireAuth } from "~/lib/auth-guard";
 import { useModal } from "~/hooks/useModal";
 
-export async function loader({ context, request }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs): Promise<SuppliersLoaderData> {
   await requireAuth(request);
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { searchParams } = new URL(request.url);
   const count = true;
   const page = parseInt(searchParams.get("page") as string) || 1;
   const itemsPerPage = 20;
-  const [stmts, sql] = prepareStatements(
-    session,
-    count ? "Supplier" : false,
-    [
-      "SELECT Id,CompanyName,ContactName,ContactTitle, Address, City, Region, PostalCode, Country, Phone, Fax, HomePage FROM Supplier LIMIT ?1 OFFSET ?2",
-    ],
-    [[itemsPerPage, (page - 1) * itemsPerPage]]
-  );
+  // Using centralized SQL queries
+  const paginationConfig = QueryBuilder.paginate(SQL_QUERIES.SUPPLIER.LIST, page, itemsPerPage);
+
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [paginationConfig.query],
+    params: [paginationConfig.params],
+    countTable: count ? "Supplier" : undefined,
+  });
 
   try {
     const startTime = Date.now();
@@ -35,8 +37,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
     const first = response[0];
     const total = count && first.results ? (first.results[0] as any).total : 0;
 
-    const suppliers: any = count
-      ? response.slice(1)[0].results
+    // Fix: Ensure we have the correct response structure
+    const suppliers: any = count && response.length > 1
+      ? response[1].results
       : response[0].results;
 
     return {
@@ -60,9 +63,10 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
 export default function Suppliers({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
+
   const { suppliers, page, pages, stats } = loaderData;
   const { isOpen, selectedItem, openModal, closeModal } = useModal();
-  
+
   // Clean stats handling
   useStatsFromLoader(stats);
 
@@ -72,7 +76,7 @@ export default function Suppliers({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
-      {suppliers.length ? (
+      {suppliers?.length ? (
         <div className="card has-table">
           <header className="card-header">
             <p className="card-header-title">Suppliers</p>
@@ -117,7 +121,7 @@ export default function Suppliers({ loaderData }: Route.ComponentProps) {
                         </div>
                       </td>
                       <td data-label="Company">
-                        <button 
+                        <button
                           className="link cursor-pointer text-blue-600 hover:text-blue-800"
                           onClick={() => openModal(supplier)}
                         >

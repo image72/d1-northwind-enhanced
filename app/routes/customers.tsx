@@ -1,10 +1,12 @@
-import { Link, useNavigate } from "react-router";
-import { prepareStatements, createSQLLog } from "~/lib/utils";
+import { useNavigate } from "react-router";
+import { prepareQueriesFromConfig, createSQLLog } from "~/lib/utils";
+import { SQL_QUERIES, QueryBuilder } from "~/lib/queries";
 import { Paginate } from "~/components";
 import { Modal } from "~/components/Modal";
 import { DetailView } from "~/components/DetailView";
 
 import type { Route } from "./+types/customers";
+import type { CustomersLoaderData } from "~/types/loader-data";
 import { requireAuth } from "~/lib/auth-guard";
 import { useModal } from "~/hooks/useModal";
 
@@ -19,22 +21,26 @@ interface Customer {
   Phone: string;
 }
 
-export async function loader({ context, request }: Route.LoaderArgs) {
+export async function loader({ context, request }: Route.LoaderArgs): Promise<CustomersLoaderData> {
   await requireAuth(request);
-  
+
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { searchParams } = new URL(request.url);
   const count = true;
   const page = parseInt(searchParams.get("page") as string) || 1;
   const itemsPerPage = 20;
-  const [stmts, sql] = prepareStatements(
-    session,
-    count ? "Customer" : false,
-    [
-      "SELECT Id, CompanyName, ContactName, ContactTitle, Address, City, Region, PostalCode, Country, Phone, Fax FROM Customer LIMIT ?1 OFFSET ?2",
-    ],
-    [[itemsPerPage, (page - 1) * itemsPerPage]]
+  // Using centralized SQL queries
+  const paginationConfig = QueryBuilder.paginate(
+    SQL_QUERIES.CUSTOMER.LIST,
+    page,
+    itemsPerPage
   );
+
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [paginationConfig.query],
+    params: [paginationConfig.params],
+    countTable: count ? "Customer" : undefined,
+  });
   try {
     const startTime = Date.now();
 
@@ -45,8 +51,9 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
     const first = response[0];
     const total = count && first.results ? (first.results[0] as any).total : 0;
-    const customers: any = count
-      ? response.slice(1)[0].results
+    // Fix: Ensure we have the correct response structure
+    const customers: any = count && response.length > 1
+      ? response[1].results
       : response[0].results;
     return {
       page: page,
@@ -67,17 +74,17 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 }
 
 export default function Customers({ loaderData }: Route.ComponentProps) {
+  const navigate = useNavigate();
+
   const { customers, page, pages } = loaderData;
   const { isOpen, selectedItem, openModal, closeModal } = useModal();
-
-  const navigate = useNavigate();
   const setPage = (page: number) => {
     navigate(`/customers?page=${page}`);
   };
 
   return (
     <>
-      {customers.length ? (
+      {customers && customers.length ? (
         <div className="card has-table">
           <header className="card-header">
             <p className="card-header-title">Customers</p>
@@ -122,7 +129,7 @@ export default function Customers({ loaderData }: Route.ComponentProps) {
                         </div>
                       </td>
                       <td data-label="Company">
-                        <button 
+                        <button
                           className="link cursor-pointer text-blue-600 hover:text-blue-800"
                           onClick={() => openModal(customer)}
                         >
@@ -152,15 +159,14 @@ export default function Customers({ loaderData }: Route.ComponentProps) {
       <Modal
         isOpen={isOpen}
         onClose={closeModal}
-        title={selectedItem ? `${selectedItem.CompanyName} Details` : "Customer Details"}
+        title={
+          selectedItem
+            ? `${selectedItem.CompanyName} Details`
+            : "Customer Details"
+        }
         size="lg"
       >
-        {selectedItem && (
-          <DetailView
-            data={selectedItem}
-            excludeFields={[]}
-          />
-        )}
+        {selectedItem && <DetailView data={selectedItem} excludeFields={[]} />}
       </Modal>
     </>
   );
