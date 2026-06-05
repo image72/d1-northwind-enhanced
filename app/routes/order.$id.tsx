@@ -1,10 +1,9 @@
-import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { Link } from "react-router-dom";
 import type { Route } from "./+types/order.$id";
-import { createSQLLog } from "~/lib/utils";
-import { prepareStatements } from "~/lib/utils";
-import { useStatsDispatch } from "~/components/StatsContext";
+import { createSQLLog, prepareQueriesFromConfig } from "~/lib/utils";
+import { SQL_QUERIES } from "~/lib/queries";
+import { useStatsFromLoader } from "~/components/StatsContext";
 import { AddTableField } from "~/components";
 import { requireAuth } from "~/lib/auth-guard";
 
@@ -13,15 +12,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { id } = params;
 
-  const [stmts, sql] = prepareStatements(
-    session,
-    false,
-    [
-      'SELECT Shipper.CompanyName AS ShipViaCompanyName, SUM(OrderDetail.UnitPrice * OrderDetail.Discount * OrderDetail.Quantity) AS TotalProductsDiscount, SUM(OrderDetail.UnitPrice * OrderDetail.Quantity) AS TotalProductsPrice, SUM(OrderDetail.Quantity) AS TotalProductsItems, COUNT(OrderDetail.OrderId) AS TotalProducts, "Order".Id, CustomerId, EmployeeId, OrderDate, RequiredDate, ShippedDate, ShipVia, Freight, ShipName, ShipAddress, ShipCity, ShipRegion, ShipPostalCode, ShipCountry, ProductId FROM "Order", OrderDetail, Shipper WHERE OrderDetail.OrderId = "Order".Id AND "Order".Id = ?1 AND "Order".ShipVia = Shipper.Id GROUP BY "Order".Id',
-      "SELECT OrderDetail.OrderId, OrderDetail.Quantity, OrderDetail.UnitPrice AS OrderUnitPrice, OrderDetail.Discount, Product.Id, ProductName, SupplierId, CategoryId, QuantityPerUnit, Product.UnitPrice AS ProductUnitPrice, UnitsInStock, UnitsOnOrder, ReorderLevel, Discontinued FROM Product, OrderDetail WHERE OrderDetail.OrderId = ?1 AND OrderDetail.ProductId = Product.Id",
-    ],
-    [[id], [id]]
-  );
+  // Using centralized SQL queries
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [SQL_QUERIES.ORDER.FIND_BY_ID, SQL_QUERIES.ORDER.PRODUCTS_BY_ORDER],
+    params: [[id], [id]],
+  });
   try {
     const startTime = Date.now();
     const response: D1Result<any>[] = await session.batch(
@@ -52,10 +47,8 @@ export default function Order({ loaderData }: Route.ComponentProps) {
 
   const { order, products, stats } = loaderData;
 
-  const dispatch = useStatsDispatch();
-  useEffect(() => {
-    dispatch && stats && dispatch(stats);
-  }, [dispatch, stats]);
+  // Clean stats handling
+  useStatsFromLoader(stats);
 
   return (
     <>

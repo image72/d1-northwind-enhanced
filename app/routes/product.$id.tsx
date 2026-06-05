@@ -1,9 +1,8 @@
-import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import type { Route } from "./+types/product.$id";
-import { createSQLLog } from "~/lib/utils";
-import { prepareStatements } from "~/lib/utils";
-import { useStatsDispatch } from "~/components/StatsContext";
+import { createSQLLog, prepareQueriesFromConfig } from "~/lib/utils";
+import { SQL_QUERIES } from "~/lib/queries";
+import { useStatsFromLoader } from "~/components/StatsContext";
 import { AddTableField } from "~/components";
 import { requireAuth } from "~/lib/auth-guard";
 
@@ -12,14 +11,11 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
   const session = context.cloudflare.env.DB.withSession("first-unconstrained");
   const { id } = params;
 
-  const [stmts, sql] = prepareStatements(
-    session,
-    false,
-    [
-      "SELECT Product.Id, ProductName, SupplierId, CategoryId, QuantityPerUnit, UnitPrice, UnitsInStock, UnitsOnOrder, ReorderLevel, Discontinued, Supplier.CompanyName AS SupplierName FROM Product, Supplier WHERE Product.Id = ?1 AND Supplier.Id=Product.SupplierId",
-    ],
-    [[id]]
-  );
+  // Using centralized SQL queries
+  const [stmts, sql] = prepareQueriesFromConfig(session, {
+    queries: [SQL_QUERIES.PRODUCT.FIND_BY_ID],
+    params: [[id]],
+  });
   try {
     const startTime = Date.now();
     const product: any = await (stmts[0] as D1PreparedStatement).all();
@@ -44,11 +40,9 @@ export default function Product({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
 
   const { product, stats } = loaderData;
-
-  const dispatch = useStatsDispatch();
-  useEffect(() => {
-    dispatch && stats && dispatch(stats);
-  }, [dispatch, stats]);
+  
+  // Clean stats handling
+  useStatsFromLoader(stats);
 
   return (
     <>
