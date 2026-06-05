@@ -85,4 +85,33 @@ const prepareStatements = (
   return [stmts, sql];
 };
 
-export { getMime, rand, prepareStatements, createSQLLog };
+// Enhanced SQL preparation with centralized query management
+const prepareQueriesFromConfig = (
+  session: D1DatabaseSession,
+  config: {
+    queries: string[];
+    params: any[][];
+    countTable?: string;
+  }
+): [D1PreparedStatement[], string[]] => {
+  const stmts: D1PreparedStatement[] = [];
+  const sql: string[] = [];
+  
+  // Add count query if specified
+  if (config.countTable) {
+    const countQuery = `SELECT COUNT(1) as total FROM ${config.countTable}`;
+    stmts.push(session.prepare(countQuery));
+    sql.push(countQuery);
+  }
+  
+  // Add main queries
+  config.queries.forEach((query, index) => {
+    const params = config.params[index] || [];
+    stmts.push(session.prepare(query).bind(...params));
+    sql.push(query);
+  });
+  
+  return [stmts, sql];
+};
+
+export { getMime, rand, prepareStatements, prepareQueriesFromConfig, createSQLLog };
