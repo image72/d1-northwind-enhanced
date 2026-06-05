@@ -15,6 +15,7 @@ import {
 import { UserContext } from "~/components/UserContext";
 
 import type { Route } from "./+types/root";
+import type { RootLoaderData } from "~/types/loader-data";
 import "./app.css";
 import { Aside, Nav } from "~/components";
 import { getCurrentUser } from "~/lib/auth-guard";
@@ -23,7 +24,7 @@ import { databaseMiddleware } from "~/lib/database-middleware";
 
 export const middleware = [databaseMiddleware];
 
-export async function loader({ request, context }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs): Promise<RootLoaderData> {
   const currentUser = await getCurrentUser(request, context.cloudflare.env.DB);
   return { currentUser };
 }

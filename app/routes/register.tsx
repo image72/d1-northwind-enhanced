@@ -1,8 +1,10 @@
 import { Form, redirect, useActionData, Link } from "react-router";
 import type { Route } from "./+types/register";
+import type { RegisterActionData } from "~/types/loader-data";
 import { validateEmail, validatePassword, hashPassword } from "~/lib/auth";
+import { SQL_QUERIES } from "~/lib/queries";
 
-export async function action({ request, context }: Route.ActionArgs) {
+export async function action({ request, context }: Route.ActionArgs): Promise<RegisterActionData | Response> {
   const formData = await request.formData();
   const name = formData.get("name") as string;
   const email = formData.get("email") as string;
@@ -28,9 +30,9 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   try {
-    // Check if user already exists
+    // Check if user already exists using centralized query
     const existingUser = await context.cloudflare.env.DB.prepare(
-      "SELECT id FROM User WHERE email = ?"
+      SQL_QUERIES.USER.CHECK_EMAIL_EXISTS
     ).bind(email).first();
 
     if (existingUser) {
@@ -41,7 +43,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     const passwordHash = await hashPassword(password);
     
     await context.cloudflare.env.DB.prepare(
-      "INSERT INTO User (name, email, password_hash) VALUES (?, ?, ?)"
+      SQL_QUERIES.USER.CREATE_USER
     ).bind(name, email, passwordHash).run();
 
     // Redirect to login page with success message

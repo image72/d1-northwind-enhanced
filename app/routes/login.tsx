@@ -1,9 +1,11 @@
 import { Form, redirect, useActionData, Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/login";
+import type { LoginActionData } from "~/types/loader-data";
 import { validateEmail, verifyPassword } from "~/lib/auth";
 import { createSession, createSessionCookie } from "~/lib/session";
+import { SQL_QUERIES } from "~/lib/queries";
 
-export async function action({ request, context }: Route.ActionArgs) {
+export async function action({ request, context }: Route.ActionArgs): Promise<LoginActionData | Response> {
   const formData = await request.formData();
   const email = formData.get("email") as string;
   const password = formData.get("password") as string;
@@ -22,9 +24,9 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   try {
-    // Check if user exists
+    // Check if user exists using centralized query
     const user = await context.cloudflare.env.DB.prepare(
-      "SELECT id, email, password_hash, name FROM User WHERE email = ?"
+      SQL_QUERIES.USER.FIND_BY_EMAIL
     ).bind(email).first();
 
     if (!user) {
